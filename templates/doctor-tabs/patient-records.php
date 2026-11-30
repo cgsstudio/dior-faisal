@@ -10,10 +10,18 @@ $table_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $patients_t
 
 if ($table_exists === $patients_table) {
     $records = $wpdb->get_results(
-        "SELECT id, patient_uid, first_name, last_name, gender, status, created_at
-         FROM {$patients_table}
-         WHERE (is_demo = 0 OR is_demo IS NULL)
-         ORDER BY created_at DESC, id DESC",
+        "SELECT p.id, p.patient_uid, p.first_name, p.last_name, p.gender, p.status, p.created_at
+         FROM {$patients_table} AS p
+         WHERE (p.is_demo = 0 OR p.is_demo IS NULL)
+           AND (p.status IS NULL OR p.status <> 'deleted')
+           AND NOT EXISTS (
+               SELECT 1
+               FROM {$wpdb->usermeta} AS demo_meta
+               WHERE demo_meta.user_id = p.user_id
+                 AND demo_meta.meta_key = 'dior_demo_record'
+                 AND demo_meta.meta_value = '1'
+           )
+         ORDER BY p.created_at DESC, p.id DESC",
         ARRAY_A
     );
 }
