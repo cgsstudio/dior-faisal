@@ -1029,7 +1029,7 @@
 
         // Single Row Delete
         var deleteButton = event.target.closest('.va-btn-delete, .action-icon-btn.delete-btn, .docs-btn-danger:not(.docs-actions-group button):not(.va-actions-group button):not(.dior-bulk-actions-toolbar button)');
-        if (deleteButton && isTrashButton(deleteButton) && !deleteButton.closest('.va-actions-group, .docs-actions-group, .dior-bulk-actions-toolbar')) {
+        if (deleteButton && isTrashButton(deleteButton) && !deleteButton.closest('.va-actions-group, .docs-actions-group, .dior-bulk-actions-toolbar, #dior-patient-records-table')) {
             event.preventDefault();
             event.stopPropagation();
 
@@ -1082,7 +1082,7 @@
 
         // Right-side Toolbar Bulk Delete Buttons
         var bulkDeleteBtn = event.target.closest('.dior-bulk-actions-toolbar .btn-bulk-delete, #ap-bulk-delete-btn, #rv-bulk-delete-btn, #dior-pr-bulk-delete, #dior-upcoming-bulk-delete-btn, #dior-clinical-bulk-delete, .docs-actions-group .docs-btn-danger, [onclick*="diorBulkDelete"]');
-        if (bulkDeleteBtn) {
+        if (bulkDeleteBtn && !bulkDeleteBtn.closest('#tab-doc-patients-records')) {
             event.preventDefault();
             event.stopPropagation();
 
