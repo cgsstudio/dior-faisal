@@ -453,8 +453,8 @@ class Dior_Doctor_Dynamic {
     }
 
     /**
-     * Archive a patient from active lists while retaining the WordPress account
-     * and clinical history for medical-record integrity.
+     * Permanently remove only the patient directory row.
+     * The WordPress account and linked clinical history are intentionally retained.
      */
     public static function ajax_patient_delete() {
         self::auth();
@@ -462,31 +462,26 @@ class Dior_Doctor_Dynamic {
 
         $patient_id = absint($_POST['patient_id'] ?? 0);
         if (!$patient_id || !self::patient_is_in_doctor_scope($patient_id)) {
-            wp_send_json_error(['message' => 'Patient not found or you do not have permission to archive this patient.'], 403);
+            wp_send_json_error(['message' => 'Patient not found or you do not have permission to delete this record.'], 403);
         }
 
-        $table = self::table('patients');
-        $updated = $wpdb->update(
-            $table,
-            ['status' => 'deleted'],
-            ['user_id' => $patient_id],
-            ['%s'],
-            ['%d']
-        );
-
-        if ($updated === false) {
-            wp_send_json_error(['message' => 'Patient record could not be archived: ' . $wpdb->last_error], 500);
+        $deleted = $wpdb->delete(self::table('patients'), ['user_id' => $patient_id], ['%d']);
+        if ($deleted === false) {
+            wp_send_json_error(['message' => 'Patient record could not be deleted: ' . $wpdb->last_error], 500);
+        }
+        if ($deleted < 1) {
+            wp_send_json_error(['message' => 'No patient record was found to delete.'], 404);
         }
 
-        update_user_meta($patient_id, 'dior_patient_status', 'deleted');
-        wp_send_json_success(['message' => 'Patient record removed from active lists. Clinical history has been retained.']);
+        wp_send_json_success(['message' => 'Patient record permanently deleted. The user account and clinical history were retained.']);
     }
 
     /**
-     * Archive selected patients with the same per-patient ownership checks.
+     * Permanently delete selected patient directory rows, preserving accounts and clinical history.
      */
     public static function ajax_patient_bulk_delete() {
         self::auth();
+        global $wpdb;
 
         $patient_ids = isset($_POST['patient_ids']) ? (array) $_POST['patient_ids'] : [];
         $patient_ids = array_values(array_unique(array_filter(array_map('absint', $patient_ids))));
@@ -494,34 +489,24 @@ class Dior_Doctor_Dynamic {
             wp_send_json_error(['message' => 'Select at least one patient.'], 400);
         }
 
-        $archived = [];
+        $deleted = [];
         $failed = [];
         foreach ($patient_ids as $patient_id) {
             if (!self::patient_is_in_doctor_scope($patient_id)) {
                 $failed[] = $patient_id;
                 continue;
             }
-
-            global $wpdb;
-            $updated = $wpdb->update(
-                self::table('patients'),
-                ['status' => 'deleted'],
-                ['user_id' => $patient_id],
-                ['%s'],
-                ['%d']
-            );
-
-            if ($updated !== false) {
-                update_user_meta($patient_id, 'dior_patient_status', 'deleted');
-                $archived[] = $patient_id;
+            $result = $wpdb->delete(self::table('patients'), ['user_id' => $patient_id], ['%d']);
+            if ($result === 1) {
+                $deleted[] = $patient_id;
             } else {
                 $failed[] = $patient_id;
             }
         }
 
         wp_send_json_success([
-            'message' => count($archived) . ' patient record(s) removed from active lists.',
-            'archived' => $archived,
+            'message' => count($deleted) . ' patient record(s) permanently deleted.',
+            'deleted' => $deleted,
             'failed' => $failed
         ]);
     }
