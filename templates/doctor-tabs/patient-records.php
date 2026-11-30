@@ -10,7 +10,7 @@ $table_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $patients_t
 
 if ($table_exists === $patients_table) {
     $records = $wpdb->get_results(
-        "SELECT p.id, p.patient_uid, p.first_name, p.last_name, p.gender, p.status, p.created_at
+        "SELECT p.id, p.user_id, p.patient_uid, p.first_name, p.last_name, p.gender, p.status, p.created_at
          FROM {$patients_table} AS p
          LEFT JOIN {$wpdb->users} AS patient_user ON patient_user.ID = p.user_id
          WHERE (p.is_demo = 0 OR p.is_demo IS NULL)
@@ -30,7 +30,7 @@ if ($table_exists === $patients_table) {
 }
 if (!is_array($records)) $records = [];
 ?>
-<section class="dior-tab-panel dior-appt-screen" id="tab-doc-patients-records" style="display:none;">
+<section class="dior-tab-panel dior-appt-screen" id="tab-doc-patients-records" data-ajax-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" data-nonce="<?php echo esc_attr(wp_create_nonce('dior_doctor_nonce')); ?>" style="display:none;">
     <div class="mb-4" style="display:flex;justify-content:space-between;align-items:center;">
         <div><h4 class="mb-0 text-dark" style="font-size:20px;font-weight:700;">Patient Records</h4></div>
         <div><ul class="breadcrumb-list" style="display:flex;list-style:none;padding:0;margin:0;gap:8px;align-items:center;">
@@ -84,7 +84,7 @@ if (!is_array($records)) $records = [];
                     $status_class = strtolower($status) === 'active' ? 'col-green' : (strtolower($status) === 'discharged' ? 'col-blue' : 'col-indigo');
                     $search = strtolower($name . ' ' . $uid . ' ' . $gender . ' ' . $status);
                 ?>
-                    <tr class="pr-row" data-search="<?php echo esc_attr($search); ?>" data-patient-id="<?php echo esc_attr((string)($record['id'] ?? '')); ?>">
+                    <tr class="pr-row" data-search="<?php echo esc_attr($search); ?>" data-patient-id="<?php echo esc_attr((string)($record['user_id'] ?? '')); ?>">
                         <td data-label="Select" style="text-align:center;"><input type="checkbox" class="dior-checkbox pr-row-checkbox form-check-input"></td>
                         <td data-label="Patient ID"><?php echo esc_html($uid); ?></td>
                         <td data-label="Patient" style="font-weight:500;color:#1E293B;"><?php echo esc_html($name !== '' ? $name : 'Unnamed patient'); ?></td>
@@ -165,6 +165,34 @@ function initPR(){
  }
  if(master)master.addEventListener('change',function(){panel.querySelectorAll('.pr-row-checkbox').forEach(function(b){b.checked=master.checked;});sync();});
  panel.querySelectorAll('.pr-row-checkbox').forEach(function(b){b.addEventListener('change',sync);});
+ function sendDelete(ids, bulkMode){
+  var body=new URLSearchParams();
+  body.set('action',bulkMode?'dior_doc_patient_bulk_delete':'dior_doc_patient_delete');
+  body.set('nonce',panel.getAttribute('data-nonce')||'');
+  if(bulkMode){ids.forEach(function(id){body.append('patient_ids[]',id);});} else {body.set('patient_id',ids[0]);}
+  return fetch(panel.getAttribute('data-ajax-url'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:body.toString()})
+   .then(function(response){return response.json();})
+   .then(function(result){
+    if(!result||!result.success)throw new Error(result&&result.data&&result.data.message?result.data.message:'Unable to delete patient record.');
+    if(bulkMode){(result.data.deleted||[]).forEach(function(id){var row=panel.querySelector('.pr-row[data-patient-id="'+id+'"]');if(row)row.remove();});}
+    else {var row=panel.querySelector('.pr-row[data-patient-id="'+ids[0]+'"]');if(row)row.remove();}
+    if(!panel.querySelector('.pr-row')){var tbody=panel.querySelector('#dior-patient-records-table tbody');if(tbody)tbody.innerHTML='<tr class="pr-empty-row"><td colspan="9" style="text-align:center;padding:28px 16px;color:#64748B;">No patient records found in the database.</td></tr>';}
+    sync();
+    if(bulkMode&&result.data.failed&&result.data.failed.length)window.alert(result.data.failed.length+' record(s) could not be deleted.');
+   });
+ }
+ panel.addEventListener('click',function(event){
+  var button=event.target.closest('.va-btn-delete');if(!button||!panel.contains(button))return;
+  var row=button.closest('.pr-row'),id=row&&row.getAttribute('data-patient-id');if(!id)return;
+  if(!window.confirm('Permanently delete this patient record? The patient account and clinical history will be retained.'))return;
+  button.disabled=true;sendDelete([id],false).catch(function(error){window.alert(error.message);button.disabled=false;});
+ });
+ if(bulk){bulk.addEventListener('click',function(){
+  var ids=Array.prototype.slice.call(panel.querySelectorAll('.pr-row-checkbox:checked')).map(function(box){var row=box.closest('.pr-row');return row&&row.getAttribute('data-patient-id');}).filter(Boolean);
+  if(!ids.length)return;
+  if(!window.confirm('Permanently delete '+ids.length+' selected patient record(s)? Patient accounts and clinical history will be retained.'))return;
+  bulk.disabled=true;sendDelete(ids,true).catch(function(error){window.alert(error.message);}).finally(function(){bulk.disabled=false;});
+ });}
 }
 window.diorDocFilterPatientRecords=function(value){
  var panel=document.getElementById('tab-doc-patients-records');if(!panel)return;
