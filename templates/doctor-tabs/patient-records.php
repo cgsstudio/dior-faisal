@@ -12,6 +12,7 @@ if ($table_exists === $patients_table) {
     $records = $wpdb->get_results(
         "SELECT p.id, p.patient_uid, p.first_name, p.last_name, p.gender, p.status, p.created_at
          FROM {$patients_table} AS p
+         LEFT JOIN {$wpdb->users} AS patient_user ON patient_user.ID = p.user_id
          WHERE (p.is_demo = 0 OR p.is_demo IS NULL)
            AND (p.status IS NULL OR p.status <> 'deleted')
            AND NOT EXISTS (
@@ -21,6 +22,8 @@ if ($table_exists === $patients_table) {
                  AND demo_meta.meta_key = 'dior_demo_record'
                  AND demo_meta.meta_value = '1'
            )
+           AND LOWER(CONCAT_WS(' ', p.first_name, p.last_name, patient_user.user_login, patient_user.user_email))
+               NOT REGEXP '(^|[^a-z])(test|qa|demo|sample|bot|dummy|fake|example)([^a-z]|$)'
          ORDER BY p.created_at DESC, p.id DESC",
         ARRAY_A
     );
